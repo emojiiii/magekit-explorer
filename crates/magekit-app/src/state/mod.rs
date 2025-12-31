@@ -1,5 +1,6 @@
 //! Application state
 
+use gpui_component::theme::ThemeMode;
 use magekit_core::{Config, SortState, ViewMode};
 use magekit_fs::{FileOperation, OperationQueue};
 use magekit_search::{FilterOptions, FileTypeFilter, ParsedFilter, matches_filter};
@@ -9,14 +10,16 @@ use std::sync::Arc;
 
 /// Global application state
 pub struct AppState {
-    pub config: Config,
+    pub _config: Config,
     pub operation_queue: Arc<OperationQueue>,
     pub thumbnail_service: Arc<ThumbnailService>,
+    pub theme_mode: ThemeMode,
+    pub sidebar_expanded: bool,
 }
 
 impl AppState {
     pub fn new() -> Self {
-        let config = Config::load().unwrap_or_default();
+        let _config = Config::load().unwrap_or_default();
         let operation_queue = Arc::new(OperationQueue::new());
         let thumbnail_service = Arc::new(
             ThumbnailService::new(50).expect("Failed to create thumbnail service"),
@@ -29,10 +32,23 @@ impl AppState {
         });
 
         Self {
-            config,
+            _config,
             operation_queue,
             thumbnail_service,
+            theme_mode: ThemeMode::Dark,
+            sidebar_expanded: true,
         }
+    }
+
+    pub fn toggle_sidebar(&mut self) {
+        self.sidebar_expanded = !self.sidebar_expanded;
+    }
+
+    pub fn toggle_theme(&mut self) {
+        self.theme_mode = match self.theme_mode {
+            ThemeMode::Dark => ThemeMode::Light,
+            ThemeMode::Light => ThemeMode::Dark,
+        };
     }
 }
 
@@ -145,13 +161,6 @@ impl ExplorerState {
         self.selected_indices.clear();
     }
 
-    /// Set file type filter and apply filter
-    pub fn set_type_filter(&mut self, filter_type: Option<FileTypeFilter>) {
-        self.filter_type = filter_type;
-        self.apply_filter();
-        self.selected_indices.clear();
-    }
-
     /// Clear all filters
     pub fn clear_filter(&mut self) {
         self.filter_query.clear();
@@ -223,11 +232,6 @@ impl ExplorerState {
         self.load_directory();
     }
 
-    pub fn toggle_hidden(&mut self) {
-        self.show_hidden = !self.show_hidden;
-        self.load_directory();
-    }
-
     pub fn select(&mut self, index: usize, extend: bool) {
         if extend {
             if let Some(pos) = self.selected_indices.iter().position(|&i| i == index) {
@@ -246,10 +250,6 @@ impl ExplorerState {
 
     pub fn clear_selection(&mut self) {
         self.selected_indices.clear();
-    }
-
-    pub fn is_selected(&self, index: usize) -> bool {
-        self.selected_indices.contains(&index)
     }
 
     pub fn get_entry(&self, index: usize) -> Option<&magekit_core::FileEntry> {
@@ -347,39 +347,5 @@ impl ExplorerState {
         let id = self.operation_queue.queue(operation);
         self.clear_selection();
         Some(id)
-    }
-
-    /// Create a new folder in current directory
-    pub fn create_folder(&mut self, name: &str) -> Option<u64> {
-        let path = self.cwd.join(name);
-        let operation = FileOperation::CreateDir { path };
-        Some(self.operation_queue.queue(operation))
-    }
-
-    /// Create a new file in current directory
-    pub fn create_file(&mut self, name: &str) -> Option<u64> {
-        let path = self.cwd.join(name);
-        let operation = FileOperation::CreateFile { path };
-        Some(self.operation_queue.queue(operation))
-    }
-
-    /// Rename a file
-    pub fn rename(&mut self, from: PathBuf, new_name: &str) -> Option<u64> {
-        let to = from.parent()?.join(new_name);
-        let operation = FileOperation::Rename { from, to };
-        Some(self.operation_queue.queue(operation))
-    }
-
-    /// Check if clipboard has content
-    pub fn has_clipboard(&self) -> bool {
-        self.clipboard.is_some()
-    }
-
-    /// Check if clipboard operation is cut
-    pub fn is_cut_operation(&self) -> bool {
-        self.clipboard
-            .as_ref()
-            .map(|c| c.operation == ClipboardOperation::Cut)
-            .unwrap_or(false)
     }
 }

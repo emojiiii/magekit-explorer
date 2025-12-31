@@ -60,6 +60,7 @@ objc2-quartz-core = "0.2"
 # UI (GPUI)
 gpui = "0.2"
 gpui-component = "0.5"
+gpui-component-assets = "0.5"
 rust-embed = "8"
 
 # Internal crates

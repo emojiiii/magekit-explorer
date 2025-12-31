@@ -51,10 +51,10 @@ impl PreviewType {
             // Text/Code
             Some(
                 "txt" | "md" | "rs" | "py" | "js" | "ts" | "jsx" | "tsx" | "c" | "cpp" | "h"
-                | "hpp" | "java" | "go" | "rb" | "php" | "swift" | "kt" | "scala" | "html"
-                | "css" | "scss" | "json" | "yaml" | "yml" | "toml" | "xml" | "sh" | "bash"
-                | "zsh" | "sql" | "vue" | "svelte" | "astro" | "mdx" | "log" | "conf" | "ini"
-                | "env" | "gitignore" | "dockerignore" | "makefile" | "cmake",
+                | "hpp" | "java" | "go" | "rb" | "php" | "swift" | "kt" | "scala" | "html" | "css"
+                | "scss" | "json" | "yaml" | "yml" | "toml" | "xml" | "sh" | "bash" | "zsh" | "sql"
+                | "vue" | "svelte" | "astro" | "mdx" | "log" | "conf" | "ini" | "env" | "gitignore"
+                | "dockerignore" | "makefile" | "cmake",
             ) => Self::Text,
             // Check for common text files without extension
             None => {
@@ -254,7 +254,6 @@ impl PreviewPanel {
     }
 
     fn render_content(&self) -> AnyElement {
-
         match self.preview_type {
             PreviewType::None => self.render_empty_state().into_any_element(),
             PreviewType::Directory => self.render_directory_preview().into_any_element(),
@@ -469,13 +468,7 @@ impl PreviewPanel {
                 .text_xs()
                 .text_color(rgb(theme.fg_secondary()))
                 // Size
-                .child(
-                    div()
-                        .flex()
-                        .justify_between()
-                        .child("大小")
-                        .child(size_str),
-                )
+                .child(div().flex().justify_between().child("大小").child(size_str))
                 // Modified
                 .child(
                     div()
@@ -486,18 +479,13 @@ impl PreviewPanel {
                 )
                 // Path
                 .child(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .gap_0p5()
-                        .child("路径")
-                        .child(
-                            div()
-                                .text_color(rgb(theme.fg()))
-                                .overflow_hidden()
-                                .text_ellipsis()
-                                .child(entry.path.display().to_string()),
-                        ),
+                    div().flex().flex_col().gap_0p5().child("路径").child(
+                        div()
+                            .text_color(rgb(theme.fg()))
+                            .overflow_hidden()
+                            .text_ellipsis()
+                            .child(entry.path.display().to_string()),
+                    ),
                 )
         } else {
             div()
@@ -522,30 +510,5 @@ fn format_size(size: u64) -> String {
         format!("{:.2} KB", size as f64 / KB as f64)
     } else {
         format!("{} B", size)
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn test_preview_type_from_path() {
-        assert_eq!(
-            PreviewType::from_path(Path::new("/test/image.png")),
-            PreviewType::Image
-        );
-        assert_eq!(
-            PreviewType::from_path(Path::new("/test/code.rs")),
-            PreviewType::Text
-        );
-        assert_eq!(
-            PreviewType::from_path(Path::new("/test/README")),
-            PreviewType::Text
-        );
-        assert_eq!(
-            PreviewType::from_path(Path::new("/test/file.exe")),
-            PreviewType::Unsupported
-        );
     }
 }

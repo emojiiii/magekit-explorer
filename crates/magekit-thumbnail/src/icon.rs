@@ -171,6 +171,7 @@ impl IconService {
 
     /// Get file type icon (macOS)
     #[cfg(target_os = "macos")]
+    #[allow(deprecated)]
     fn get_file_type_icon(&self, ext: &str) -> Option<IconData> {
         unsafe {
             let workspace = NSWorkspace::sharedWorkspace();

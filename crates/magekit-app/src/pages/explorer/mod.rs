@@ -2,18 +2,15 @@
 
 pub mod components;
 
-use components::preview_panel::{PreviewPanel, PREVIEW_PANEL_WIDTH};
+use components::preview_panel::PreviewPanel;
+use components::sidebar::Sidebar;
 use gpui::prelude::*;
 use gpui::*;
 use gpui_component::v_virtual_list;
-use gpui_component::{Icon, IconName, VirtualListScrollHandle};
+use gpui_component::{button::{Button, ButtonVariant, ButtonVariants}, Disableable, Icon, IconName, VirtualListScrollHandle};
 use magekit_core::paths::AppPaths;
 use magekit_core::{SortKey, ViewMode};
-use magekit_fs::OperationQueue;
-use magekit_search::FileTypeFilter;
-use magekit_thumbnail::ThumbnailService;
 use std::rc::Rc;
-use std::sync::Arc;
 
 use crate::state::{AppState, ExplorerState};
 use crate::theme::{rgb, ThemeColors, ThemeMode};
@@ -22,9 +19,6 @@ const ROW_HEIGHT: f32 = 32.0;
 
 pub struct ExplorerPage {
     state: ExplorerState,
-    theme: ThemeColors,
-    operation_queue: Arc<OperationQueue>,
-    thumbnail_service: Arc<ThumbnailService>,
     focus_handle: FocusHandle,
     list_scroll_handle: VirtualListScrollHandle,
     grid_scroll_handle: VirtualListScrollHandle,
@@ -38,7 +32,7 @@ impl ExplorerPage {
         let home = AppPaths::home_dir().unwrap_or_else(|| std::path::PathBuf::from("/"));
         let app_state = cx.global::<AppState>();
         let operation_queue = app_state.operation_queue.clone();
-        let thumbnail_service = app_state.thumbnail_service.clone();
+        let _thumbnail_service = app_state.thumbnail_service.clone();
         let focus_handle = cx.focus_handle();
         let theme = ThemeColors::new(ThemeMode::Dark);
 
@@ -47,9 +41,6 @@ impl ExplorerPage {
 
         Self {
             state,
-            theme: theme.clone(),
-            operation_queue,
-            thumbnail_service,
             focus_handle,
             list_scroll_handle: VirtualListScrollHandle::new(),
             grid_scroll_handle: VirtualListScrollHandle::new(),
@@ -118,6 +109,7 @@ impl ExplorerPage {
         match (cmd, shift, key) {
             // Navigation
             (true, false, "r") => self.refresh(cx),
+            (true, true, "v") => self.toggle_view_mode(cx),
             (true, false, "[") => self.go_back(cx),
             (true, false, "]") => self.go_forward(cx),
             (true, false, "up") => self.go_up(cx),
@@ -265,6 +257,7 @@ impl Focusable for ExplorerPage {
 
 impl Render for ExplorerPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = ThemeColors::new(cx.global::<crate::state::AppState>().theme_mode);
         let state = self.state.clone();
         let view_mode = self.state.view_mode;
 
@@ -279,8 +272,8 @@ impl Render for ExplorerPage {
             .size_full()
             .flex()
             .flex_col()
-            .bg(rgb(self.theme.bg()))
-            .text_color(rgb(self.theme.fg()))
+            .bg(rgb(theme.bg()))
+            .text_color(rgb(theme.fg()))
             .track_focus(&self.focus_handle)
             .on_key_down(cx.listener(|this, ev: &KeyDownEvent, _window, cx| {
                 this.handle_key_event(ev, cx);
@@ -295,19 +288,19 @@ impl Render for ExplorerPage {
                     .px_4()
                     .gap_2()
                     .border_b_1()
-                    .border_color(rgb(self.theme.border()))
+                    .border_color(rgb(theme.border()))
                     // Navigation buttons
                     .child(
                         div()
                             .flex()
                             .gap_1()
-                            .child(self.nav_button(IconName::ArrowLeft, state.can_go_back(), cx.listener(|this, _, _, cx| {
+                            .child(self.nav_button("nav-back", IconName::ArrowLeft, state.can_go_back(), cx.listener(|this, _, _, cx| {
                                 this.go_back(cx);
                             })))
-                            .child(self.nav_button(IconName::ArrowRight, state.can_go_forward(), cx.listener(|this, _, _, cx| {
+                            .child(self.nav_button("nav-forward", IconName::ArrowRight, state.can_go_forward(), cx.listener(|this, _, _, cx| {
                                 this.go_forward(cx);
                             })))
-                            .child(self.nav_button(IconName::ChevronUp, true, cx.listener(|this, _, _, cx| {
+                            .child(self.nav_button("nav-up", IconName::ChevronUp, true, cx.listener(|this, _, _, cx| {
                                 this.go_up(cx);
                             }))),
                     )
@@ -316,30 +309,7 @@ impl Render for ExplorerPage {
                     // Sort buttons
                     .child(self.render_sort_buttons(cx))
                     // Filter input
-                    .child(self.render_filter_input(cx))
-                    // View mode toggle
-                    .child(self.action_button(
-                        if self.state.view_mode == ViewMode::List {
-                            IconName::Folder  // Use Folder icon for grid view
-                        } else {
-                            IconName::File  // Use File icon for list view
-                        },
-                        cx.listener(|this, _, _, cx| {
-                            this.toggle_view_mode(cx);
-                        })
-                    ))
-                    // Preview toggle button
-                    .child(self.action_button(
-                        IconName::Eye,
-                        cx.listener(|this, _, _, cx| {
-                            this.toggle_preview(cx);
-                            this.update_preview();
-                        })
-                    ))
-                    // Refresh button
-                    .child(self.action_button(IconName::Loader, cx.listener(|this, _, _, cx| {
-                        this.refresh(cx);
-                    }))),
+                    .child(self.render_filter_input(cx)),
             )
             // Main content
             .child(
@@ -352,10 +322,17 @@ impl Render for ExplorerPage {
                         div()
                             .w(px(200.0))
                             .h_full()
-                            .bg(rgb(self.theme.bg_secondary()))
+                            .bg(rgb(theme.bg_secondary()))
                             .border_r_1()
-                            .border_color(rgb(self.theme.border()))
-                            .child(self.render_sidebar(cx)),
+                            .border_color(rgb(theme.border()))
+                            .child(Sidebar::new(cx.global::<crate::state::AppState>().theme_mode, cx.global::<crate::state::AppState>().sidebar_expanded).on_navigate({
+                                let entity = cx.entity().clone();
+                                move |path, _, cx| {
+                                    entity.update(cx, |this, cx| {
+                                        this.navigate_to(path, cx);
+                                    });
+                                }
+                            })),
                     )
                     // File list or grid view
                     .child(
@@ -382,10 +359,10 @@ impl Render for ExplorerPage {
                     .items_center()
                     .px_3()
                     .border_t_1()
-                    .border_color(rgb(self.theme.border()))
-                    .bg(rgb(self.theme.bg_secondary()))
+                    .border_color(rgb(theme.border()))
+                    .bg(rgb(theme.bg_secondary()))
                     .text_xs()
-                    .text_color(rgb(self.theme.fg_secondary()))
+                    .text_color(rgb(theme.fg_secondary()))
                     .child(format!("{} 项", state.visible_count())),
             )
     }
@@ -394,51 +371,20 @@ impl Render for ExplorerPage {
 impl ExplorerPage {
     fn nav_button(
         &self,
+        id: &'static str,
         icon: IconName,
         enabled: bool,
-        on_click: impl Fn(&MouseDownEvent, &mut Window, &mut App) + 'static,
+        on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     ) -> impl IntoElement {
-        div()
-            .px_2()
-            .py_1()
-            .rounded_md()
-            .when(enabled, |el| {
-                el.cursor_pointer()
-                    .hover(|el| el.bg(rgb(self.theme.bg_hover())))
-                    .on_mouse_down(MouseButton::Left, on_click)
-            })
-            .when(!enabled, |el| el.text_color(rgb(self.theme.muted())))
-            .child(
-                Icon::new(icon)
-                    .size_4()
-                    .text_color(rgb(if enabled {
-                        self.theme.fg()
-                    } else {
-                        self.theme.muted()
-                    })),
-            )
-    }
-
-    fn action_button(
-        &self,
-        icon: IconName,
-        on_click: impl Fn(&MouseDownEvent, &mut Window, &mut App) + 'static,
-    ) -> impl IntoElement {
-        div()
-            .px_2()
-            .py_1()
-            .rounded_md()
-            .cursor_pointer()
-            .hover(|el| el.bg(rgb(self.theme.bg_hover())))
-            .on_mouse_down(MouseButton::Left, on_click)
-            .child(
-                Icon::new(icon)
-                    .size_4()
-                    .text_color(rgb(self.theme.fg())),
-            )
+        Button::new(id)
+            .icon(icon)
+            .ghost()
+            .disabled(!enabled)
+            .on_click(on_click)
     }
 
     fn render_breadcrumb(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = ThemeColors::new(cx.global::<crate::state::AppState>().theme_mode);
         let path = self.state.cwd.clone();
         let mut components = Vec::new();
         let mut current = path.as_path();
@@ -464,7 +410,7 @@ impl ExplorerPage {
             .items_center()
             .px_2()
             .py_1()
-            .bg(rgb(self.theme.bg_secondary()))
+            .bg(rgb(theme.bg_secondary()))
             .rounded_md()
             .overflow_x_hidden()
             .children(
@@ -474,6 +420,7 @@ impl ExplorerPage {
                     .map(|(i, (name, path))| {
                         let path = path.clone();
                         let name = name.clone();
+                        let theme = theme.clone();
 
                         div()
                             .flex()
@@ -484,7 +431,7 @@ impl ExplorerPage {
                                     el.child(
                                         Icon::new(IconName::ChevronRight)
                                             .size_3()
-                                            .text_color(rgb(self.theme.fg_secondary()))
+                                            .text_color(rgb(theme.fg_secondary()))
                                             .mx_1(),
                                     )
                                 }),
@@ -496,7 +443,7 @@ impl ExplorerPage {
                                     .py_0p5()
                                     .rounded_sm()
                                     .cursor_pointer()
-                                    .hover(|el| el.bg(rgb(self.theme.bg_hover())))
+                                    .hover(|el| el.bg(rgb(theme.bg_hover())))
                                     .on_mouse_down(
                                         MouseButton::Left,
                                         cx.listener(move |this, _ev: &MouseDownEvent, _window, cx| {
@@ -529,183 +476,59 @@ impl ExplorerPage {
         active: bool,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
-        div()
-            .px_2()
-            .py_1()
-            .rounded_md()
-            .cursor_pointer()
-            .text_xs()
-            .when(active, |el| {
-                el.bg(rgb(self.theme.accent()))
-                    .text_color(rgb(0xFFFFFF))
+        Button::new(label)
+            .with_variant(if active {
+                ButtonVariant::Secondary
+            } else {
+                ButtonVariant::Ghost
             })
-            .when(!active, |el| {
-                el.hover(|el| el.bg(rgb(self.theme.bg_hover())))
-            })
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(move |this, _ev: &MouseDownEvent, _window, cx| {
-                    this.state.toggle_sort(sort_key);
-                    cx.notify();
-                }),
-            )
-            .child(label)
+            .label(label)
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.state.toggle_sort(sort_key);
+                cx.notify();
+            }))
     }
 
     fn render_filter_input(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = ThemeColors::new(cx.global::<crate::state::AppState>().theme_mode);
         let filter_query = self.state.filter_query.clone();
-        let has_filter = !filter_query.is_empty() || self.state.filter_type.is_some();
-        let current_type = self.state.filter_type;
 
         div()
             .flex()
             .items_center()
-            .gap_2()
-            // Filter icon
-            .child(
-                Icon::new(IconName::Search)
-                    .size_4()
-                    .text_color(rgb(if has_filter {
-                        self.theme.accent()
-                    } else {
-                        self.theme.fg_secondary()
-                    })),
-            )
-            // Filter input display
             .child(
                 div()
-                    .w(px(120.0))
+                    .w(px(240.0))
+                    .h(px(32.0))
                     .px_2()
-                    .py_1()
-                    .bg(rgb(self.theme.bg_secondary()))
+                    .bg(rgb(theme.bg_secondary()))
+                    .border_1()
+                    .border_color(rgb(theme.border()))
                     .rounded_md()
-                    .text_xs()
-                    .text_color(rgb(if filter_query.is_empty() {
-                        self.theme.muted()
-                    } else {
-                        self.theme.fg()
-                    }))
-                    .child(if filter_query.is_empty() {
-                        "过滤...".to_string()
-                    } else {
-                        filter_query
-                    }),
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .child(Icon::new(IconName::Search).size_4().text_color(rgb(theme.muted())))
+                    .child(
+                        div()
+                            .text_sm()
+                            .text_color(rgb(if filter_query.is_empty() {
+                                theme.muted()
+                            } else {
+                                theme.fg()
+                            }))
+                            .child(if filter_query.is_empty() {
+                                "Filter...".to_string()
+                            } else {
+                                filter_query
+                            })
+                    )
             )
-            // Type filter buttons
-            .child(self.render_type_filter_buttons(current_type, cx))
-            // Clear filter button (only show when filter is active)
-            .when(has_filter, |el| {
-                el.child(
-                    div()
-                        .px_2()
-                        .py_1()
-                        .rounded_md()
-                        .cursor_pointer()
-                        .hover(|el| el.bg(rgb(self.theme.bg_hover())))
-                        .on_mouse_down(MouseButton::Left, cx.listener(|this, _, _, cx| {
-                            this.state.clear_filter();
-                            cx.notify();
-                        }))
-                        .child(
-                            Icon::new(IconName::Close)
-                                .size_3()
-                                .text_color(rgb(self.theme.fg_secondary())),
-                        ),
-                )
-            })
-    }
-
-    fn render_type_filter_buttons(&self, current: Option<FileTypeFilter>, cx: &mut Context<Self>) -> impl IntoElement {
-        div()
-            .flex()
-            .gap_1()
-            .child(self.type_filter_button("📁", Some(FileTypeFilter::Directory), current, cx))
-            .child(self.type_filter_button("🖼️", Some(FileTypeFilter::Image), current, cx))
-            .child(self.type_filter_button("📄", Some(FileTypeFilter::Document), current, cx))
-            .child(self.type_filter_button("💻", Some(FileTypeFilter::Code), current, cx))
-    }
-
-    fn type_filter_button(
-        &self,
-        label: &'static str,
-        filter_type: Option<FileTypeFilter>,
-        current: Option<FileTypeFilter>,
-        cx: &mut Context<Self>,
-    ) -> impl IntoElement {
-        let active = current == filter_type;
-
-        div()
-            .px_1()
-            .py_0p5()
-            .rounded_sm()
-            .cursor_pointer()
-            .text_xs()
-            .when(active, |el| {
-                el.bg(rgb(self.theme.accent()))
-            })
-            .when(!active, |el| {
-                el.hover(|el| el.bg(rgb(self.theme.bg_hover())))
-            })
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(move |this, _ev: &MouseDownEvent, _window, cx| {
-                    if this.state.filter_type == filter_type {
-                        // Toggle off if already selected
-                        this.state.set_type_filter(None);
-                    } else {
-                        this.state.set_type_filter(filter_type);
-                    }
-                    cx.notify();
-                }),
-            )
-            .child(label)
-    }
-
-    fn render_sidebar(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let favorites = vec![
-            ("🏠 主目录", AppPaths::home_dir()),
-            ("🖥️ 桌面", AppPaths::desktop_dir()),
-            ("📥 下载", AppPaths::downloads_dir()),
-            ("📄 文档", AppPaths::documents_dir()),
-            ("🖼️ 图片", AppPaths::pictures_dir()),
-            ("🎵 音乐", AppPaths::music_dir()),
-            ("🎬 视频", AppPaths::videos_dir()),
-        ];
-
-        div()
-            .size_full()
-            .flex()
-            .flex_col()
-            .py_2()
-            .child(
-                div()
-                    .px_3()
-                    .py_1()
-                    .text_xs()
-                    .text_color(rgb(self.theme.fg_secondary()))
-                    .child("收藏夹"),
-            )
-            .children(favorites.into_iter().filter_map(|(label, path)| {
-                path.map(|p| {
-                    let path_clone = p.clone();
-                    div()
-                        .px_3()
-                        .py_1()
-                        .cursor_pointer()
-                        .hover(|el| el.bg(rgb(self.theme.bg_hover())))
-                        .rounded_sm()
-                        .mx_1()
-                        .on_mouse_down(MouseButton::Left, cx.listener(move |this, _, _, cx| {
-                            this.navigate_to(path_clone.clone(), cx);
-                        }))
-                        .child(label)
-                })
-            }))
     }
 
     fn render_file_list(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let filtered_indices = self.state.filtered_indices.clone();
-        let theme = self.theme.clone();
+        let theme = ThemeColors::new(cx.global::<crate::state::AppState>().theme_mode);
         let count = filtered_indices.len();
 
         if count == 0 {
@@ -761,6 +584,7 @@ impl ExplorerPage {
                     "file-list",
                     item_sizes,
                     move |view, visible_range, _window, cx| {
+                        let theme = theme.clone();
                         visible_range
                             .map(|ix| {
                                 // Map virtual index to actual entry index
@@ -775,7 +599,6 @@ impl ExplorerPage {
                                     .unwrap_or("Unknown")
                                     .to_string();
                                 let path = entry.path.clone();
-                                let theme = view.theme.clone();
 
                                 // File type
                                 let file_type = if is_dir {
@@ -929,7 +752,7 @@ impl ExplorerPage {
 
     fn render_grid_view(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
         let filtered_count = self.state.filtered_indices.len();
-        let theme = self.theme.clone();
+        let theme = ThemeColors::new(cx.global::<crate::state::AppState>().theme_mode);
 
         const GRID_ITEM_SIZE: f32 = 120.0;
         const GRID_GAP: f32 = 16.0;
@@ -974,11 +797,12 @@ impl ExplorerPage {
                     row_sizes,
                     move |view, visible_range, _window, cx| {
                         let filtered_len = view.state.filtered_indices.len();
+                        let theme = theme.clone();
                         visible_range
                             .map(|row_ix| {
                                 let start_idx = row_ix * ITEMS_PER_ROW;
                                 let end_idx = (start_idx + ITEMS_PER_ROW).min(filtered_len);
-                                let theme = view.theme.clone();
+                                let theme = theme.clone();
                                 let entity = cx.entity().clone();
 
                                 div()

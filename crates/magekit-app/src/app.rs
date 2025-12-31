@@ -3,16 +3,16 @@
 use gpui::prelude::*;
 use gpui::*;
 use gpui_component::{Icon, IconName};
+use gpui_component::theme::ThemeMode;
 
 use crate::pages::{ExplorerPage, PageKind, PluginsPage, SearchPage, SettingsPage, TasksPage};
-use crate::theme::{rgb, ThemeColors, ThemeMode};
+use crate::state::AppState;
+use crate::theme::{rgb, ThemeColors};
 
 /// Root view of the application
 pub struct RootView {
     current_page: PageKind,
-    theme: ThemeColors,
     focus_handle: FocusHandle,
-    show_task_center: bool,
 
     // Page instances
     explorer: Entity<ExplorerPage>,
@@ -25,13 +25,10 @@ pub struct RootView {
 impl RootView {
     pub fn new(cx: &mut Context<Self>) -> Self {
         let focus_handle = cx.focus_handle();
-        let theme = ThemeColors::new(ThemeMode::Dark);
 
         Self {
             current_page: PageKind::Explorer,
-            theme,
             focus_handle,
-            show_task_center: false,
             explorer: cx.new(|cx| ExplorerPage::new(cx)),
             search: cx.new(|cx| SearchPage::new(cx)),
             tasks: cx.new(|cx| TasksPage::new(cx)),
@@ -47,11 +44,6 @@ impl RootView {
         }
     }
 
-    pub fn toggle_task_center(&mut self, cx: &mut Context<Self>) {
-        self.show_task_center = !self.show_task_center;
-        cx.notify();
-    }
-
     fn render_active_page(&self, _window: &mut Window, _cx: &mut Context<Self>) -> AnyElement {
         match self.current_page {
             PageKind::Explorer => self.explorer.clone().into_any_element(),
@@ -64,6 +56,9 @@ impl RootView {
 
     fn render_navigation(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let active_page = self.current_page;
+        let theme_mode = cx.global::<AppState>().theme_mode;
+        let expanded = cx.global::<AppState>().sidebar_expanded;
+        let theme = ThemeColors::new(theme_mode);
 
         div()
             .w(px(64.0))
@@ -71,31 +66,92 @@ impl RootView {
             .flex()
             .flex_col()
             .items_center()
-            .bg(rgb(self.theme.toolbar_bg()))
+            .bg(rgb(theme.toolbar_bg()))
             .border_r_1()
-            .border_color(rgb(self.theme.toolbar_border()))
-            .py(px(16.0))
+            .border_color(rgb(theme.toolbar_border()))
+            .py_4()
             .child(
                 div()
                     .flex()
                     .flex_col()
                     .items_center()
                     .gap_2()
-                    .children(PageKind::all().into_iter().map(|page| {
-                        let is_active = active_page == page;
-                        self.navigation_button(page, is_active, cx)
-                    })),
+                    .w_full()
+                    .children(
+                        PageKind::all()
+                            .into_iter()
+                            .filter(|p| *p != PageKind::Settings)
+                            .map(|page| {
+                                let is_active = active_page == page;
+                                self.render_nav_button(
+                                    page.label(),
+                                    page.icon_name(),
+                                    is_active,
+                                    cx,
+                                    move |view, cx| {
+                                        view.navigate_to(page, cx);
+                                    },
+                                )
+                            }),
+                    ),
+            )
+            .child(div().flex_1())
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .items_center()
+                    .gap_2()
+                    .w_full()
+                    .pb_4()
+                    .child(self.render_nav_button(
+                        "Settings",
+                        IconName::Settings,
+                        active_page == PageKind::Settings,
+                        cx,
+                        |view, cx| {
+                            view.navigate_to(PageKind::Settings, cx);
+                        },
+                    ))
+                    .child(self.render_nav_button(
+                        "Theme",
+                        match theme_mode {
+                            ThemeMode::Dark => IconName::Moon,
+                            ThemeMode::Light => IconName::Sun,
+                        },
+                        false,
+                        cx,
+                        |_, cx| {
+                            cx.update_global::<AppState, _>(|state, _| state.toggle_theme());
+                        },
+                    ))
+                    .child(self.render_nav_button(
+                        "Collapse",
+                        if expanded {
+                            IconName::PanelLeftClose
+                        } else {
+                            IconName::PanelLeftOpen
+                        },
+                        false,
+                        cx,
+                        |_, cx| {
+                            cx.update_global::<AppState, _>(|state, _| state.toggle_sidebar());
+                        },
+                    )),
             )
     }
 
-    fn navigation_button(
+    fn render_nav_button(
         &self,
-        page: PageKind,
+        _label: &str,
+        icon: IconName,
         active: bool,
         cx: &mut Context<Self>,
+        action: impl Fn(&mut Self, &mut Context<Self>) + 'static + Copy,
     ) -> impl IntoElement {
+        let theme = ThemeColors::new(cx.global::<AppState>().theme_mode);
+
         div()
-            .id(("nav-btn", page as usize))
             .w(px(48.0))
             .h(px(48.0))
             .flex()
@@ -103,36 +159,35 @@ impl RootView {
             .justify_center()
             .rounded(px(8.0))
             .cursor_pointer()
-            .when(active, |this| {
-                this.bg(rgb(self.theme.toolbar_active_bg())).shadow_sm()
-            })
+            .when(active, |this| this.bg(rgb(theme.toolbar_active_bg())))
             .when(!active, |this| {
-                this.hover(|style| style.bg(rgb(self.theme.toolbar_hover())))
+                this.hover(|s| s.bg(rgb(theme.toolbar_hover())))
             })
-            .on_click(cx.listener(move |view, _event, _window, cx| {
-                view.navigate_to(page, cx);
+            .on_mouse_down(MouseButton::Left, cx.listener(move |view, _, _, cx| {
+                action(view, cx);
             }))
             .child(
-                Icon::new(page.icon_name())
-                    .size_4()
+                Icon::new(icon)
+                    .size_5()
                     .text_color(rgb(if active {
-                        self.theme.accent()
+                        theme.accent()
                     } else {
-                        self.theme.toolbar_text()
+                        theme.toolbar_text()
                     })),
             )
     }
 
-    fn render_unified_toolbar(&self, _cx: &mut Context<Self>) -> impl IntoElement {
+    fn render_unified_toolbar(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = ThemeColors::new(cx.global::<AppState>().theme_mode);
         const TOOLBAR_HEIGHT: Pixels = px(36.0);
 
         div()
             .flex()
             .items_center()
             .h(TOOLBAR_HEIGHT)
-            .bg(rgb(self.theme.bg()))
+            .bg(rgb(theme.bg()))
             .border_b_1()
-            .border_color(rgb(self.theme.border()))
+            .border_color(rgb(theme.border()))
             // Drag region for window movement
             .child(
                 div()
@@ -148,51 +203,11 @@ impl RootView {
                     .mr_2()
                     .rounded_md()
                     .cursor_pointer()
-                    .hover(|el| el.bg(rgb(self.theme.bg_hover())))
+                    .hover(|el| el.bg(rgb(theme.bg_hover())))
                     .child(
                         Icon::new(IconName::CircleUser)
                             .size_4()
-                            .text_color(rgb(self.theme.fg_secondary())),
-                    ),
-            )
-    }
-
-    fn render_footer(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let app_state = cx.global::<crate::state::AppState>();
-        let operation_queue = app_state.operation_queue.clone();
-
-        div()
-            .h(px(28.0))
-            .w_full()
-            .flex()
-            .items_center()
-            .justify_between()
-            .px(px(8.0))
-            .bg(rgb(self.theme.bg_secondary()))
-            .border_t_1()
-            .border_color(rgb(self.theme.border()))
-            .text_xs()
-            .text_color(rgb(self.theme.fg_secondary()))
-            .child("MageKit Explorer")
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap_2()
-                    .child(crate::pages::tasks::components::TaskIndicator::new(
-                        operation_queue.clone(),
-                    ))
-                    .child(
-                        div()
-                            .px_2()
-                            .py_1()
-                            .rounded_sm()
-                            .cursor_pointer()
-                            .hover(|el| el.bg(rgb(self.theme.bg_hover())))
-                            .on_mouse_down(MouseButton::Left, cx.listener(|this, _, _, cx| {
-                                this.toggle_task_center(cx);
-                            }))
-                            .child(if self.show_task_center { "▼" } else { "▲" }),
+                            .text_color(rgb(theme.fg_secondary())),
                     ),
             )
     }
@@ -206,14 +221,13 @@ impl Focusable for RootView {
 
 impl Render for RootView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let app_state = cx.global::<crate::state::AppState>();
-        let operation_queue = app_state.operation_queue.clone();
+        let theme = ThemeColors::new(cx.global::<crate::state::AppState>().theme_mode);
 
         div()
             .size_full()
             .flex()
             .flex_col()
-            .bg(rgb(self.theme.bg()))
+            .bg(rgb(theme.bg()))
             .relative()
             .track_focus(&self.focus_handle)
             // Unified toolbar
@@ -239,18 +253,8 @@ impl Render for RootView {
                                     .flex_1()
                                     .overflow_hidden()
                                     .child(self.render_active_page(window, cx)),
-                            )
-                            // Task Center panel (when visible)
-                            .when(self.show_task_center, |el| {
-                                el.child(cx.new(|_cx| {
-                                    crate::pages::tasks::components::TaskCenter::new(
-                                        operation_queue.clone(),
-                                    )
-                                }))
-                            }),
+                            ),
                     ),
             )
-            // Footer
-            .child(self.render_footer(cx))
     }
 }

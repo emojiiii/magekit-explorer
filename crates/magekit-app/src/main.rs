@@ -1,15 +1,14 @@
 //! MageKit Explorer - Main Application
 
 mod app;
-mod assets;
 mod components;
 mod pages;
 mod state;
 mod theme;
 
 use app::RootView;
-use assets::Assets;
 use gpui::*;
+use gpui_component::theme::Theme;
 use state::AppState;
 use std::fs;
 use std::panic;
@@ -95,12 +94,18 @@ fn main() {
     let _guard = runtime.enter();
 
     // Start GPUI app
-    Application::new().with_assets(Assets).run(|app: &mut App| {
+    Application::new().with_assets(gpui_component_assets::Assets).run(|app: &mut App| {
         // Initialize gpui-component
         gpui_component::init(app);
 
         // Initialize app state
         let state = AppState::new();
+
+        // Sync initial theme
+        app.update_global::<Theme, _>(|theme, _| {
+            theme.mode = state.theme_mode;
+        });
+
         app.set_global(state);
 
         // Open main window
