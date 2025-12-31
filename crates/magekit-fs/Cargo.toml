@@ -1,0 +1,20 @@
+[package]
+name = "magekit-fs"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "File system operations for MageKit Explorer"
+
+[dependencies]
+magekit-core = { workspace = true }
+tokio = { workspace = true }
+futures = { workspace = true }
+async-channel = { workspace = true }
+parking_lot = { workspace = true }
+notify = { workspace = true }
+walkdir = { workspace = true }
+trash = { workspace = true }
+tracing = { workspace = true }
+
+[dev-dependencies]
+tempfile = "3"

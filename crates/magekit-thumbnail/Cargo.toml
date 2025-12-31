@@ -1,0 +1,29 @@
+[package]
+name = "magekit-thumbnail"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Thumbnail generation and caching for MageKit Explorer"
+
+[dependencies]
+magekit-core = { workspace = true }
+tokio = { workspace = true }
+futures = { workspace = true }
+async-channel = { workspace = true }
+parking_lot = { workspace = true }
+image = { workspace = true }
+fast_image_resize = { workspace = true }
+lru = { workspace = true }
+sha2 = { workspace = true }
+hex = { workspace = true }
+tracing = { workspace = true }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+block2 = { workspace = true }
+objc2 = { workspace = true }
+objc2-foundation = { workspace = true }
+objc2-app-kit = { workspace = true }
+objc2-quartz-core = { workspace = true }
+
+[dev-dependencies]
+tempfile = "3"

@@ -1,0 +1,16 @@
+[package]
+name = "magekit-plugins"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Plugin system for MageKit Explorer"
+
+[dependencies]
+magekit-core = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tracing = { workspace = true }
+parking_lot = { workspace = true }
+
+[dev-dependencies]
+tempfile = "3"

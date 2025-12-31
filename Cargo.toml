@@ -1,0 +1,77 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/magekit-core",
+    "crates/magekit-fs",
+    "crates/magekit-thumbnail",
+    "crates/magekit-search",
+    "crates/magekit-plugins",
+    "crates/magekit-app",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+authors = ["MageKit Team"]
+repository = "https://github.com/magekit/magekit-explorer"
+
+[workspace.dependencies]
+# Core
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "1"
+anyhow = "1"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+# Async
+tokio = { version = "1", features = ["full"] }
+futures = "0.3"
+async-channel = "2"
+parking_lot = "0.12"
+
+# File system
+notify = "6"
+walkdir = "2"
+trash = "5"
+dirs = "5"
+
+# Thumbnail
+image = "0.25"
+fast_image_resize = "4"
+lru = "0.12"
+sha2 = "0.10"
+hex = "0.4"
+
+# Syntax highlighting
+syntect = "5"
+
+# Search
+tantivy = "0.22"
+
+# macOS
+block2 = "0.5"
+objc2 = "0.5"
+objc2-foundation = { version = "0.2", features = ["all"] }
+objc2-app-kit = { version = "0.2", features = ["all"] }
+objc2-quartz-core = "0.2"
+
+# UI (GPUI)
+gpui = "0.2"
+gpui-component = "0.5"
+rust-embed = "8"
+
+# Internal crates
+magekit-core = { path = "crates/magekit-core" }
+magekit-fs = { path = "crates/magekit-fs" }
+magekit-thumbnail = { path = "crates/magekit-thumbnail" }
+magekit-search = { path = "crates/magekit-search" }
+magekit-plugins = { path = "crates/magekit-plugins" }
+
+[profile.dev]
+opt-level = 0
+
+[profile.release]
+opt-level = 3
+lto = "thin"
